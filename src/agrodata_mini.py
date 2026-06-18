@@ -1,30 +1,51 @@
 from __future__ import annotations
 
 import csv
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
-import matplotlib.pyplot as plt
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_FILE = BASE_DIR / "data" / "agrodata_semanal.csv"
 REPORTS_DIR = BASE_DIR / "reports"
 
 
+def normalizar_texto(texto: str) -> str:
+    texto = texto.strip().lower()
+    descompuesto = unicodedata.normalize("NFD", texto)
+    return "".join(caracter for caracter in descompuesto if unicodedata.category(caracter) != "Mn")
+
+
 def cargar_datos() -> list[dict]:
-    registros = []
-    with DATA_FILE.open(encoding="utf-8") as archivo:
+    if not DATA_FILE.exists():
+        raise FileNotFoundError(f"No se encontro el archivo de datos: {DATA_FILE}")
+
+    registros: list[dict] = []
+    with DATA_FILE.open(encoding="utf-8", newline="") as archivo:
         lector = csv.DictReader(archivo)
-        for fila in lector:
-            fila["finca_id"] = int(fila["finca_id"])
-            fila["semana"] = int(fila["semana"])
-            fila["litros_leche"] = int(fila["litros_leche"])
-            fila["kg_maiz"] = int(fila["kg_maiz"])
-            fila["kg_sorgo"] = int(fila["kg_sorgo"])
-            fila["costo_alimento"] = int(fila["costo_alimento"])
-            fila["lluvia_mm"] = float(fila["lluvia_mm"])
-            fila["temperatura_promedio"] = float(fila["temperatura_promedio"])
-            fila["animales_activos"] = int(fila["animales_activos"])
-            registros.append(fila)
+        for numero_fila, fila in enumerate(lector, start=2):
+            try:
+                registro = {
+                    "finca_id": int(fila["finca_id"]),
+                    "finca": fila["finca"].strip(),
+                    "municipio": fila["municipio"].strip(),
+                    "semana": int(fila["semana"]),
+                    "fecha_inicio": fila["fecha_inicio"].strip(),
+                    "litros_leche": int(fila["litros_leche"]),
+                    "kg_maiz": int(fila["kg_maiz"]),
+                    "kg_sorgo": int(fila["kg_sorgo"]),
+                    "costo_alimento": int(fila["costo_alimento"]),
+                    "lluvia_mm": float(fila["lluvia_mm"]),
+                    "temperatura_promedio": float(fila["temperatura_promedio"]),
+                    "animales_activos": int(fila["animales_activos"]),
+                    "incidencia_sanitaria": fila["incidencia_sanitaria"].strip(),
+                    "observacion": fila["observacion"].strip(),
+                }
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Error al leer la fila {numero_fila}: {exc}") from exc
+
+            registros.append(registro)
+
     return registros
 
 
@@ -35,7 +56,7 @@ def formatear_moneda(valor: float) -> str:
 def clasificar_produccion(promedio_leche: float) -> str:
     if promedio_leche >= 1800:
         return "Alta"
-    elif promedio_leche >= 1400:
+    if promedio_leche >= 1400:
         return "Media"
     return "Baja"
 
@@ -67,15 +88,17 @@ def resumen_general(registros: list[dict]) -> dict:
 
 
 def resumen_por_finca(registros: list[dict]) -> list[dict]:
-    agrupado = defaultdict(lambda: {
-        "finca": "",
-        "municipio": "",
-        "semanas": 0,
-        "total_leche": 0,
-        "total_maiz": 0,
-        "total_sorgo": 0,
-        "total_costo": 0,
-    })
+    agrupado = defaultdict(
+        lambda: {
+            "finca": "",
+            "municipio": "",
+            "semanas": 0,
+            "total_leche": 0,
+            "total_maiz": 0,
+            "total_sorgo": 0,
+            "total_costo": 0,
+        }
+    )
 
     for fila in registros:
         item = agrupado[fila["finca"]]
@@ -98,13 +121,12 @@ def resumen_por_finca(registros: list[dict]) -> list[dict]:
 
 
 def top_semanas(registros: list[dict], limite: int = 10) -> list[dict]:
-    ordenado = sorted(registros, key=lambda x: x["litros_leche"], reverse=True)
-    return ordenado[:limite]
+    return sorted(registros, key=lambda x: x["litros_leche"], reverse=True)[:limite]
 
 
 def filtrar_finca(registros: list[dict], nombre_finca: str) -> list[dict]:
-    nombre_finca = nombre_finca.strip().lower()
-    return [fila for fila in registros if fila["finca"].lower() == nombre_finca]
+    buscado = normalizar_texto(nombre_finca)
+    return [fila for fila in registros if normalizar_texto(fila["finca"]) == buscado]
 
 
 def generar_alertas(registros: list[dict]) -> list[str]:
@@ -112,46 +134,50 @@ def generar_alertas(registros: list[dict]) -> list[str]:
     for fila in registros:
         if fila["litros_leche"] < fila["animales_activos"] * 50:
             alertas.append(
-                f"Semana {fila['semana']} - {fila['finca']}: producción de leche por debajo del umbral esperado."
+                f"Semana {fila['semana']} - {fila['finca']}: produccion de leche por debajo del umbral esperado."
             )
         if fila["lluvia_mm"] > 130:
             alertas.append(
                 f"Semana {fila['semana']} - {fila['finca']}: lluvia alta ({fila['lluvia_mm']} mm), revisar humedad y pastos."
             )
-        if fila["incidencia_sanitaria"] == "observación":
+
+        incidencia = normalizar_texto(fila["incidencia_sanitaria"])
+        if incidencia == "observacion" or "seguimiento" in normalizar_texto(fila["observacion"]):
             alertas.append(
                 f"Semana {fila['semana']} - {fila['finca']}: requiere seguimiento veterinario."
             )
+
     return alertas
 
 
 def guardar_reporte(registros: list[dict]) -> Path:
-    REPORTS_DIR.mkdir(exist_ok=True)
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     destino = REPORTS_DIR / "reporte_agrodata.txt"
     general = resumen_general(registros)
     fincas = resumen_por_finca(registros)[:5]
     alertas = generar_alertas(registros)[:20]
 
-    lineas = []
-    lineas.append("AGRODATA MINI - REPORTE SEMANAL")
-    lineas.append("=" * 45)
-    lineas.append(f"Registros analizados: {general['registros']}")
-    lineas.append(f"Total leche: {general['total_leche']} litros")
-    lineas.append(f"Total maíz: {general['total_maiz']} kg")
-    lineas.append(f"Total sorgo: {general['total_sorgo']} kg")
-    lineas.append(f"Costo estimado de alimento: {formatear_moneda(general['total_costo'])}")
-    lineas.append(f"Promedio de lluvia: {general['promedio_lluvia']:.2f} mm")
-    lineas.append("")
-    lineas.append("TOP 5 FINCAS POR PRODUCCIÓN")
-    lineas.append("-" * 45)
+    lineas = [
+        "AGRODATA MINI - REPORTE SEMANAL",
+        "=" * 45,
+        f"Registros analizados: {general['registros']}",
+        f"Total leche: {general['total_leche']} litros",
+        f"Total maiz: {general['total_maiz']} kg",
+        f"Total sorgo: {general['total_sorgo']} kg",
+        f"Costo estimado de alimento: {formatear_moneda(general['total_costo'])}",
+        f"Promedio de lluvia: {general['promedio_lluvia']:.2f} mm",
+        "",
+        "TOP 5 FINCAS POR PRODUCCION",
+        "-" * 45,
+    ]
+
     for posicion, finca in enumerate(fincas, start=1):
         lineas.append(
             f"{posicion}. {finca['finca']} ({finca['municipio']}) - "
-            f"Leche: {finca['total_leche']} L - Clasificación: {finca['clasificacion']}"
+            f"Leche: {finca['total_leche']} L - Clasificacion: {finca['clasificacion']}"
         )
-    lineas.append("")
-    lineas.append("ALERTAS PRINCIPALES")
-    lineas.append("-" * 45)
+
+    lineas.extend(["", "ALERTAS PRINCIPALES", "-" * 45])
     if alertas:
         lineas.extend(alertas)
     else:
@@ -160,39 +186,51 @@ def guardar_reporte(registros: list[dict]) -> Path:
     destino.write_text("\n".join(lineas), encoding="utf-8")
     return destino
 
+
 def graficar_leche_por_finca(registros: list[dict]) -> None:
     resumen = resumen_por_finca(registros)
+    if not resumen:
+        print("No hay datos para graficar.")
+        return
 
-    nombres = [finca["finca"] for finca in resumen]
-    leche = [finca["total_leche"] for finca in resumen]
+    max_leche = max(finca["total_leche"] for finca in resumen)
+    ancho_barra = 40
 
-    plt.figure(figsize=(10, 6))
-    plt.bar(nombres, leche)
-    plt.title("Producción total de leche por finca")
-    plt.xlabel("Finca")
-    plt.ylabel("Litros de leche")
-    plt.xticks(rotation=45)
-    plt.tight_layout()
-    plt.show()
-    
+    print("\nPRODUCCION TOTAL DE LECHE POR FINCA")
+    print("-" * 70)
+    for finca in resumen:
+        largo = max(1, round((finca["total_leche"] / max_leche) * ancho_barra))
+        barra = "#" * largo
+        nombre = finca["finca"][:18].ljust(18)
+        print(f"{nombre} | {barra.ljust(ancho_barra)} {finca['total_leche']}")
+
+
 def mostrar_menu() -> None:
-    print("\\nAGRODATA MINI - ANALIZADOR DE DATOS SEMANALES")
+    print("\nAGRODATA MINI - ANALIZADOR DE DATOS SEMANALES")
     print("1. Ver resumen general")
     print("2. Ver ranking de fincas")
     print("3. Buscar una finca")
     print("4. Ver top de semanas")
     print("5. Generar alertas")
     print("6. Exportar reporte TXT")
-    print("7. Ver gráfico de leche por finca")
+    print("7. Ver grafico de leche por finca")
     print("8. Salir")
 
 
 def ejecutar() -> None:
-    registros = cargar_datos()
+    try:
+        registros = cargar_datos()
+    except Exception as exc:
+        print(f"No se pudieron cargar los datos: {exc}")
+        return
 
     while True:
         mostrar_menu()
-        opcion = input("Seleccione una opción: ").strip()
+        try:
+            opcion = input("Seleccione una opcion: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nSaliendo de AgroData Mini.")
+            break
 
         if opcion == "1":
             general = resumen_general(registros)
@@ -200,11 +238,14 @@ def ejecutar() -> None:
             print("-" * 40)
             print(f"Registros: {general['registros']}")
             print(f"Total leche: {general['total_leche']} litros")
-            print(f"Total maíz: {general['total_maiz']} kg")
+            print(f"Total maiz: {general['total_maiz']} kg")
             print(f"Total sorgo: {general['total_sorgo']} kg")
             print(f"Costo total de alimento: {formatear_moneda(general['total_costo'])}")
             print(f"Promedio de lluvia: {general['promedio_lluvia']:.2f} mm")
-            print(f"Clasificación promedio de producción: {clasificar_produccion(general['promedio_leche'])}")
+            print(
+                "Clasificacion promedio de produccion: "
+                f"{clasificar_produccion(general['promedio_leche'])}"
+            )
 
         elif opcion == "2":
             print("\nRANKING DE FINCAS")
@@ -214,11 +255,11 @@ def ejecutar() -> None:
                     f"{posicion}. {finca['finca']} - {finca['municipio']} | "
                     f"Leche: {finca['total_leche']} L | "
                     f"Promedio semanal: {finca['promedio_leche']:.2f} | "
-                    f"Clasificación: {finca['clasificacion']}"
+                    f"Clasificacion: {finca['clasificacion']}"
                 )
 
         elif opcion == "3":
-            nombre = input("Ingrese el nombre de la finca: ")
+            nombre = input("Ingrese el nombre de la finca: ").strip()
             datos = filtrar_finca(registros, nombre)
             if datos:
                 general = resumen_general(datos)
@@ -226,15 +267,15 @@ def ejecutar() -> None:
                 print("-" * 40)
                 print(f"Semanas encontradas: {general['registros']}")
                 print(f"Leche total: {general['total_leche']} litros")
-                print(f"Maíz total: {general['total_maiz']} kg")
+                print(f"Maiz total: {general['total_maiz']} kg")
                 print(f"Sorgo total: {general['total_sorgo']} kg")
                 print(f"Costo total: {formatear_moneda(general['total_costo'])}")
-                print(f"Clasificación: {clasificar_produccion(general['promedio_leche'])}")
+                print(f"Clasificacion: {clasificar_produccion(general['promedio_leche'])}")
             else:
                 print("No se encontraron datos para esa finca.")
 
         elif opcion == "4":
-            print("\nTOP 10 SEMANAS POR PRODUCCIÓN DE LECHE")
+            print("\nTOP 10 SEMANAS POR PRODUCCION DE LECHE")
             print("-" * 70)
             for fila in top_semanas(registros):
                 print(
@@ -266,7 +307,7 @@ def ejecutar() -> None:
             break
 
         else:
-            print("Opción inválida. Intente nuevamente.")
+            print("Opcion invalida. Intente nuevamente.")
 
 
 if __name__ == "__main__":

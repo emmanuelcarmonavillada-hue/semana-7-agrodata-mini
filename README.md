@@ -1,25 +1,26 @@
 # AgroData Mini - Analizador de datos semanales
 
-Mini proyecto en Python orientado a ciencia de datos basica aplicada al contexto rural.
-Permite cargar una base de datos semanal, analizar produccion, clasificar resultados y exportar un reporte.
+Mini proyecto en Python para analizar informacion semanal de varias fincas.
+Permite cargar el CSV, calcular resumenes, clasificar resultados, generar alertas y exportar un reporte en TXT.
 
-## Que incluye?
-- Base de datos CSV amplia con **416 registros**.
+## Que incluye
+- Base de datos CSV con 416 registros.
 - Script principal para analizar datos semanales.
 - Menu interactivo en consola.
-- Reporte exportable en TXT.
-- Estructura lista para abrir en **Visual Studio Code**.
+- Reporte exportable en `reports/reporte_agrodata.txt`.
+- Grafico sencillo en terminal sin dependencias externas.
 
 ## Estructura del proyecto
-```bash
+```text
 agrodata-mini/
-├── data/
-│   └── agrodata_semanal.csv
-├── docs/
-├── reports/
-├── src/
-│   └── agrodata_mini.py
-└── README.md
+|-- data/
+|   `-- agrodata_semanal.csv
+|-- docs/
+|-- reports/
+|   `-- .gitkeep
+|-- src/
+|   `-- agrodata_mini.py
+`-- README.md
 ```
 
 ## Datos incluidos
@@ -39,7 +40,7 @@ Columnas principales:
 - incidencia_sanitaria
 - observacion
 
-## Que hace el script?
+## Que hace el script
 1. Carga el CSV.
 2. Calcula resumen general.
 3. Genera ranking de fincas.
@@ -47,6 +48,7 @@ Columnas principales:
 5. Muestra las mejores semanas por produccion.
 6. Genera alertas por baja produccion, lluvia alta o seguimiento sanitario.
 7. Exporta un reporte `.txt`.
+8. Muestra un grafico de barras en texto.
 
 ## Como ejecutarlo
 1. Abre la carpeta en VS Code.
@@ -62,7 +64,7 @@ python agrodata_mini.py
 - Aplica logica de programacion con secuencia, condicionales y ciclos.
 - Organiza archivos como un mini proyecto real.
 - Genera analisis y reporte.
-- Se puede ampliar facilmente a graficos, pandas o base de datos SQL.
+- No requiere instalar librerias externas.
 
 ## Ideas de mejora
 - agregar visualizaciones con matplotlib;

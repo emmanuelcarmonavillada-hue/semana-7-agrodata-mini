@@ -1,9 +1,9 @@
 # Notas tecnicas
 
 ## Elementos de logica usados
-- **Secuencia:** cargar datos, procesar, mostrar resultados.
-- **Condicionales:** clasificacion de produccion, validacion del menu, generacion de alertas.
-- **Ciclos:** recorrido de registros, ranking, exportacion y menu interactivo.
+- Secuencia: cargar datos, procesar, mostrar resultados.
+- Condicionales: clasificacion de produccion, validacion del menu, generacion de alertas.
+- Ciclos: recorrido de registros, ranking, exportacion y menu interactivo.
 
 ## Sugerencia para clase
 Pide a los estudiantes que:
